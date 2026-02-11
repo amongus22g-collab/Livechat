@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>StrangerChat Live</title>
+    <style>
+        body { margin: 0; background: #000; color: white; font-family: sans-serif; overflow: hidden; }
+        .video-container { display: grid; grid-template-columns: 1fr 1fr; height: 100vh; gap: 5px; }
+        video { width: 100%; height: 100%; object-fit: cover; background: #222; }
+        #localVideo { border-right: 2px solid #444; }
+        .controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+        button { padding: 15px 30px; border-radius: 30px; border: none; font-weight: bold; cursor: pointer; }
+        .next-btn { background: #ff4757; color: white; }
+        .status { position: absolute; top: 20px; left: 20px; background: rgba(0,0,0,0.5); padding: 5px 15px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <div class="status">Status: <span id="status">Ready</span> | Online: <span id="count">0</span></div>
+    <div class="video-container">
+        <video id="localVideo" autoplay muted playsinline></video>
+        <video id="remoteVideo" autoplay playsinline></video>
+    </div>
+    <div class="controls">
+        <button class="next-btn" onclick="nextMatch()">NEXT STRANGER</button>
+    </div>
+
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script>
+        const API_BASE = "https://your-render-app-url.onrender.com"; // UPDATE THIS
+        let myId, peer, localStream, currentCall;
+
+        async function init() {
+            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            document.getElementById('localVideo').srcObject = localStream;
+            
+            peer = new Peer();
+            peer.on('open', id => { myId = id; startPinging(); });
+            peer.on('call', call => { call.answer(localStream); handleCall(call); });
+        }
+
+        async function nextMatch() {
+            if (currentCall) currentCall.close();
+            document.getElementById('status').innerText = "Searching...";
+            
+            const res = await fetch(`${API_BASE}/match?id=${myId}`);
+            const data = await res.json();
+            
+            if (data.status === 'matched') {
+                const call = peer.call(data.partner, localStream);
+                handleCall(call);
+            }
+        }
+
+        function handleCall(call) {
+            currentCall = call;
+            call.on('stream', stream => {
+                document.getElementById('remoteVideo').srcObject = stream;
+                document.getElementById('status').innerText = "Connected!";
+            });
+        }
+
+        function startPinging() {
+            setInterval(async () => {
+                const res = await fetch(`${API_BASE}/ping?id=${myId}`);
+                const data = await res.json();
+                document.getElementById('count').innerText = data.online;
+            }, 5000);
+        }
+
+        init();
+    </script>
+</body>
+</html>
